@@ -1,0 +1,5 @@
+target/
+*.log
+*.identity
+# 95 MB; see README for where to get them
+vendor/ffmpeg/*.dll
