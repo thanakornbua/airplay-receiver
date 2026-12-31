@@ -62,7 +62,8 @@ pub(crate) fn spawn_ntp_responder(
                             let _ = tsock.send_to(&resp, addr).await;
                         }
                         Ok(_) => {}
-                        Err(_) => break,
+                        // Windows reports an earlier unreachable send here; the socket is still good.
+                        Err(_) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
                     }
                 }
                 _ = timeout => {

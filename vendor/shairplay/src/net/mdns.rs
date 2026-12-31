@@ -34,7 +34,11 @@ pub(crate) const RAOP_SM: &str = "false";
 pub(crate) const RAOP_EK: &str = "1";
 /// AP2 codecs advertised in `_raop` TXT (0=PCM, 1=ALAC) — AP2 supports both.
 #[cfg(feature = "ap2")]
-pub(crate) const RAOP_AP2_CN: &str = "0,1";
+pub(crate) const RAOP_AP2_CN: &str = if cfg!(feature = "video") {
+    "0,1,2,3" // mirroring also sends AAC and AAC-ELD
+} else {
+    "0,1"
+};
 /// AP2 encryption types advertised in `_raop` TXT
 /// (0=none, 3=FairPlay, 5=FairPlay SAP 2.5; 4=MFi-SAP is not advertised).
 #[cfg(feature = "ap2")]
@@ -484,7 +488,8 @@ mod tests {
         assert!(find("ft").unwrap().contains(",")); // features has hi,lo
         assert!(find("pk").is_some()); // Ed25519 public key
         assert!(find("sf").is_some()); // status flags
-        assert_eq!(find("cn"), Some("0,1"));
+        let codecs = if cfg!(feature = "video") { "0,1,2,3" } else { "0,1" };
+        assert_eq!(find("cn"), Some(codecs));
         assert_eq!(find("da"), Some("true"));
         assert_eq!(find("pw"), Some("false"));
     }

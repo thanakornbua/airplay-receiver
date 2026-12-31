@@ -476,6 +476,11 @@ impl RaopServer {
         self.httpd.is_running()
     }
 
+    /// A handle that ends the sessions of all connected senders.
+    pub fn disconnector(&self) -> Disconnector {
+        Disconnector(self.httpd.disconnect_sender())
+    }
+
     /// Stop the server: unregister mDNS services and close all listeners.
     pub async fn stop(&mut self) {
         if let Some(mut mdns) = self.mdns.take() {
@@ -513,5 +518,16 @@ impl RaopServer {
             !self.shared.password.is_empty(),
             &self.ap1_advertisement,
         )
+    }
+}
+
+/// Ends the sessions of all connected senders while the server keeps running.
+#[derive(Clone)]
+pub struct Disconnector(Arc<tokio::sync::watch::Sender<()>>);
+
+impl Disconnector {
+    /// Close every open connection. New connections are still accepted.
+    pub fn disconnect_all(&self) {
+        self.0.send_replace(());
     }
 }

@@ -15,6 +15,9 @@ use crate::crypto::pairing_homekit::{PairVerifyServer, SrpServer};
 
 /// Per-connection state for RTSP handler dispatch. Equivalent to raop_conn_t.
 pub(crate) struct RaopConnection {
+    /// Mirroring audio receiver; stops when dropped.
+    #[cfg(feature = "video")]
+    pub(crate) mirror_audio: Option<crate::raop::mirror_audio::AbortOnDrop>,
     pub(crate) raop_rtp: Option<RaopRtp>,
     #[cfg(feature = "fairplay")]
     pub(crate) fairplay: FairPlay,

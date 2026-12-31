@@ -23,6 +23,9 @@ pub enum AirPlayMode {
 pub enum AudioCodec {
     /// Decoded PCM (f32 interleaved). Always delivered regardless of AP1/AP2.
     Pcm,
+    /// Raw AAC-ELD frames (screen mirroring), delivered through
+    /// [`AudioSession::audio_encoded`].
+    AacEld,
 }
 
 /// AirPlay 1 wire codec advertised in the `_raop._tcp` `cn` TXT record.
@@ -124,6 +127,9 @@ pub trait AudioHandler: Send + Sync + 'static {
 
     /// Called when a client connects.
     fn on_client_connected(&self, _addr: &str) {}
+    /// Called when a sender says what it is, before any stream is set up.
+    /// `model` is Apple's identifier, such as `iPhone18,3`; it may be empty.
+    fn on_sender(&self, _model: &str) {}
     /// Called when a client disconnects.
     fn on_client_disconnected(&self, _addr: &str) {}
     /// Called when the library hits a runtime error on a connection — e.g. a
@@ -217,6 +223,8 @@ impl PairingStore for MemoryPairingStore {
 pub trait AudioSession: Send + Sync {
     /// Receive decoded f32 interleaved PCM audio samples.
     fn audio_process(&mut self, samples: &[f32]);
+    /// Receive one encoded frame when the format is [`AudioCodec::AacEld`].
+    fn audio_encoded(&mut self, _frame: &[u8]) {}
     /// Flush the audio buffer (e.g. on seek).
     fn audio_flush(&mut self) {}
 }

@@ -88,6 +88,8 @@ fn new_raop_connection(
 ) -> handlers::RaopConnection {
     handlers::RaopConnection {
         raop_rtp: None,
+        #[cfg(feature = "video")]
+        mirror_audio: None,
         #[cfg(feature = "fairplay")]
         fairplay: FairPlay::new(),
         pairing: shared.pairing.create_session(),

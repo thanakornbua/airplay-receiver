@@ -75,11 +75,6 @@ video = [
 name = "shairplay"
 path = "src/lib.rs"
 
-[[example]]
-name = "player"
-path = "examples/player/main.rs"
-required-features = []
-
 [[test]]
 name = "integration"
 path = "tests/integration.rs"
@@ -187,15 +182,6 @@ optional = true
 [dependencies.x25519-dalek]
 version = "2"
 features = ["static_secrets"]
-
-[dev-dependencies.cpal]
-version = "0.17"
-
-[dev-dependencies.minifb]
-version = "0.28"
-
-[dev-dependencies.openh264]
-version = "0.9"
 
 [dev-dependencies.rubato]
 version = "3"

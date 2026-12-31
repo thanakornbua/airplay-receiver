@@ -241,6 +241,7 @@ pub(crate) struct HttpServer {
     callbacks: Arc<dyn HttpdCallbacks>,
     max_connections: usize,
     shutdown_tx: Option<watch::Sender<bool>>,
+    disconnect_tx: Arc<watch::Sender<()>>,
     port: u16,
     running: bool,
     bind_config: BindConfig,
@@ -254,6 +255,7 @@ impl HttpServer {
             callbacks,
             max_connections,
             shutdown_tx: None,
+            disconnect_tx: Arc::new(watch::channel(()).0),
             port: 0,
             running: false,
             bind_config: BindConfig::default(),
@@ -330,11 +332,17 @@ impl HttpServer {
                 callbacks.clone(),
                 semaphore.clone(),
                 shutdown_rx.clone(),
+                self.disconnect_tx.clone(),
                 connection_config,
             );
         }
 
         Ok(actual_port)
+    }
+
+    /// Sending on this closes every open connection; new ones are still accepted.
+    pub(crate) fn disconnect_sender(&self) -> Arc<watch::Sender<()>> {
+        self.disconnect_tx.clone()
     }
 
     /// Whether the server is currently accepting connections.
@@ -539,6 +547,7 @@ fn spawn_accept_loop(
     callbacks: Arc<dyn HttpdCallbacks>,
     semaphore: Arc<Semaphore>,
     mut shutdown_rx: watch::Receiver<bool>,
+    disconnect_tx: Arc<watch::Sender<()>>,
     config: ConnectionConfig,
 ) {
     tokio::spawn(async move {
@@ -559,13 +568,19 @@ fn spawn_accept_loop(
                         Err(_) => { tracing::warn!("Max connections reached"); continue; }
                     };
                     let cb = callbacks.clone();
+                    let mut disconnect_rx = disconnect_tx.subscribe();
                     tokio::spawn(async move {
                         let _permit = permit;
                         let handler = match cb.conn_init(local, remote) {
                             Some(h) => h,
                             None => return,
                         };
-                        process_connection(stream, handler, remote, config).await;
+                        tokio::select! {
+                            () = process_connection(stream, handler, remote, config) => {}
+                            _ = disconnect_rx.changed() => {
+                                tracing::info!(%remote, "Connection closed by the app");
+                            }
+                        }
                     });
                 }
                 _ = shutdown_rx.changed() => {

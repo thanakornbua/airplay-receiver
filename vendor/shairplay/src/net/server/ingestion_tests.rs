@@ -237,6 +237,7 @@ async fn deadline_releases_real_tcp_client_slot() {
         callbacks,
         semaphore.clone(),
         receiver,
+        Arc::new(watch::channel(()).0),
         ConnectionConfig::default(),
     );
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();

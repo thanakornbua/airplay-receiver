@@ -362,11 +362,43 @@ fn handle_flush_inline(conn: &mut RaopConnection, request: &HttpRequest) {
 }
 
 /// TEARDOWN: stop RTP, stop buffered audio, close connection.
+/// Stream types named in a TEARDOWN body, or `None` when the whole session ends.
+#[cfg(feature = "video")]
+fn torn_down_streams(request: &HttpRequest) -> Option<Vec<u64>> {
+    let body = plist::Value::from_reader(std::io::Cursor::new(request.data()?)).ok()?;
+    let types: Vec<u64> = body
+        .as_dictionary()?
+        .get("streams")?
+        .as_array()?
+        .iter()
+        .filter_map(|s| s.as_dictionary()?.get("type")?.as_unsigned_integer())
+        .collect();
+    (!types.is_empty()).then_some(types)
+}
+
 fn handle_teardown(
     conn: &mut RaopConnection,
-    _request: &HttpRequest,
+    request: &HttpRequest,
     response: &mut HttpResponse,
 ) -> Option<Vec<u8>> {
+    // A mirroring sender can stop one stream (its sound, say) and keep the others.
+    #[cfg(feature = "video")]
+    if let Some(types) = torn_down_streams(request) {
+        tracing::info!(?types, "TEARDOWN of single streams");
+        if types.contains(&96) {
+            conn.mirror_audio = None;
+            if let Some(mut rtp) = conn.raop_rtp.take() {
+                rtp.stop();
+            }
+        }
+        return None;
+    }
+    #[cfg(feature = "video")]
+    {
+        conn.mirror_audio = None;
+    }
+    #[cfg(not(feature = "video"))]
+    let _ = request;
     response.add_header("Connection", "close");
     response.set_disconnect(true);
     if let Some(mut rtp) = conn.raop_rtp.take() {

@@ -8,6 +8,9 @@ use tokio::net::TcpStream;
 
 use shairplay::{AudioCodec, AudioFormat, AudioHandler, AudioSession, RaopServer, TrackMetadata};
 
+/// Video builds also advertise the codecs mirroring uses.
+const AP2_CODECS: &str = if cfg!(feature = "video") { "0,1,2,3" } else { "0,1" };
+
 #[path = "integration/auth_setup.rs"]
 mod auth_setup;
 
@@ -231,7 +234,7 @@ fn ap2_rejects_ap1_advertisement_options_and_keeps_its_fixed_profile() {
         .port(0)
         .build(empty_handler())
         .unwrap();
-    assert_eq!(raop_txt(&server.service_info(), "cn"), "0,1");
+    assert_eq!(raop_txt(&server.service_info(), "cn"), AP2_CODECS);
     assert_eq!(raop_txt(&server.service_info(), "et"), "0,3,5");
 }
 
@@ -295,7 +298,7 @@ async fn server_start_stop() {
             .iter()
             .find(|(k, _)| k == "cn")
             .map(|(_, v)| v.as_str()),
-        Some("0,1")
+        Some(AP2_CODECS)
     );
 
     server.stop().await;

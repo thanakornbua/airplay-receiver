@@ -373,6 +373,16 @@ pub(crate) fn handle_setup(
     let resp_dict = if let Some(streams) = dict.get("streams").and_then(|v| v.as_array()) {
         setup_streams(conn, streams)?
     } else {
+        let text = |key: &str| dict.get(key).and_then(|v| v.as_string()).unwrap_or("?");
+        tracing::info!(
+            model = text("model"),
+            os = text("osName"),
+            version = text("osVersion"),
+            source_version = text("sourceVersion"),
+            "Sender"
+        );
+        let model = dict.get("model").and_then(|v| v.as_string());
+        conn.shared.handler.on_sender(model.unwrap_or(""));
         setup_initial(conn, dict)?
     };
 
@@ -404,13 +414,16 @@ fn setup_streams(conn: &mut RaopConnection, streams: &[plist::Value]) -> Option<
     }
 
     // Control port (shared across streams)
-    let ctrl_sock = std::net::UdpSocket::bind(bind_addr_for(conn)).ok()?;
-    let ctrl_port = ctrl_sock.local_addr().ok()?.port();
-    drop(ctrl_sock);
-    stream_resp.insert(
-        "controlPort".into(),
-        plist::Value::Integer(ctrl_port.into()),
-    );
+    // unless the stream already opened its own.
+    if !stream_resp.contains_key("controlPort") {
+        let ctrl_sock = std::net::UdpSocket::bind(bind_addr_for(conn)).ok()?;
+        let ctrl_port = ctrl_sock.local_addr().ok()?.port();
+        drop(ctrl_sock);
+        stream_resp.insert(
+            "controlPort".into(),
+            plist::Value::Integer(ctrl_port.into()),
+        );
+    }
 
     let mut resp_dict = plist::Dictionary::new();
     resp_dict.insert(
@@ -692,6 +705,29 @@ fn setup_stream_realtime(
 
         stream_resp.insert("dataPort".into(), plist::Value::Integer(audio_port.into()));
     } else {
+        // Compression type 8 is AAC-ELD, the sound of a mirrored screen.
+        #[cfg(feature = "video")]
+        if stream0.get("ct").and_then(|v| v.as_unsigned_integer()) == Some(8) {
+            let (Some(key), Some(iv)) = (conn.ekey, conn.eiv) else {
+                tracing::warn!("Mirroring audio: no session key");
+                return None;
+            };
+            let data = bind_udp(bind_addr_for(conn))?;
+            let control = bind_udp(bind_addr_for(conn))?;
+            let data_port = data.local_addr().ok()?.port();
+            let control_port = control.local_addr().ok()?.port();
+            tracing::info!(sample_rate = sr, spf, data_port, "Mirroring audio (AAC-ELD)");
+            let handler = conn.shared.handler.clone();
+            conn.mirror_audio = Some(crate::raop::mirror_audio::AbortOnDrop(tokio::spawn(
+                crate::raop::mirror_audio::run(data, control, key, iv, sr as u32, handler),
+            )));
+            stream_resp.insert("dataPort".into(), plist::Value::Integer(data_port.into()));
+            stream_resp.insert(
+                "controlPort".into(),
+                plist::Value::Integer(control_port.into()),
+            );
+            return Some(());
+        }
         // Legacy ALAC — only available with video feature (UxPlay-style features).
         #[cfg(feature = "video")]
         {

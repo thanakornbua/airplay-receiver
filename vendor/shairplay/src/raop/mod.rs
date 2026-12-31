@@ -41,8 +41,10 @@ mod types;
 pub use types::*;
 
 mod connection;
+#[cfg(feature = "video")]
+mod mirror_audio;
 mod server;
-pub use server::{RaopServer, RaopServerBuilder};
+pub use server::{Disconnector, RaopServer, RaopServerBuilder};
 
 pub(crate) struct DacpRemoteControl {
     client: crate::dacp::DacpClient,
