@@ -1,0 +1,9 @@
+# Links with the linker Rust ships, so Visual Studio Build Tools are not needed.
+[build]
+target = "x86_64-pc-windows-gnullvm"
+
+[target.x86_64-pc-windows-gnullvm]
+linker = "rust-lld"
+rustflags = ["-C", "linker-flavor=ld.lld", "-L", "native=vendor/winlibs"]
+# Documentation examples are linked from a different folder.
+rustdocflags = ["-C", "linker-flavor=ld.lld", "-L", "native=vendor/winlibs", "-L", "native=../winlibs"]
